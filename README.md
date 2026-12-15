@@ -31,6 +31,17 @@ D:\GameDev\HollowKnightMods
 
 换一台机器开发时，需要重新安装 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)、Rider 2025.3 或更高版本、BepInExPack-Silksong 和官方模板。
 
+## 当前 Mod 子项目
+
+### Area Fishing Reminder / 区域钓鱼提醒
+
+- 目录：`AreaFishingReminder\`
+- 目标游戏版本：`1.1.33339`（Sea of Sorrow）
+- 功能：玩家靠近可钓鱼水体时，显示该水体可收集的鱼种、所需鱼饵和已收集状态
+- 技术实现：读取场景中的 `ReelbugSource` 与 `ReelbugGroup`，通过游戏自身的 `CollectableItemReelbug` 本地化名称和收集数据展示信息
+- 构建：`dotnet build AreaFishingReminder\AreaFishingReminder.csproj`
+- 详细说明：[AreaFishingReminder/README.md](AreaFishingReminder/README.md)
+
 ## 2. 理解主要组件
 
 | 组件 | 用途 |
