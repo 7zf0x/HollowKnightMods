@@ -5,7 +5,7 @@ schemaVersion = "0.0.1"
 # The name of the team you are publishing as
 namespace = "7zf0x"
 # max 250 characters
-description = "Shows fish available at nearby Sea of Sorrow fishing spots and marks which species you have already collected. / 靠近可钓鱼水体时显示鱼种和收集状态。"
+description = "Compact in-game-style fishing reminder for Sea of Sorrow fishing spots with opaque fish icons, the game UI font, authentic ESC-menu animations, and animated fish-entry additions/removals with smooth height changes. / 原版钓鱼提醒，使用游戏字体、不透明鱼图标、ESC 菜单动画与鱼种条目增删淡入淡出及高度过渡。"
 
 # Replace this with a correct repo URL if the default is not accurate
 websiteUrl = "https://github.com/7zf0x/HollowKnightMods/tree/main/AreaFishingReminder"

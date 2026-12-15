@@ -19,6 +19,7 @@ public partial class AreaFishingReminderPlugin : BaseUnityPlugin
     private FishingSpotInfo? _currentSpot;
     private float _nextScanTime;
     private bool _hiddenByHotkey;
+    private bool _preloadRequested;
 
     private void Awake()
     {
@@ -55,7 +56,7 @@ public partial class AreaFishingReminderPlugin : BaseUnityPlugin
             "Opacity",
             0.88f,
             new ConfigDescription(
-                "Background opacity of the overlay panel.",
+                "Opacity of the decorative overlay ornaments.",
                 new AcceptableValueRange<float>(0.35f, 1f)));
 
         _toggleOverlayKey = Config.Bind(
@@ -65,23 +66,25 @@ public partial class AreaFishingReminderPlugin : BaseUnityPlugin
             "Temporarily hide or show the overlay for the current session.");
 
         _scanner = new FishingSpotScanner(Logger);
-        _overlay = new FishingSpotOverlay();
+        _overlay = new FishingSpotOverlay(Logger);
 
         Logger.LogInfo($"{Name} ({Id}) loaded. Press {_toggleOverlayKey.Value} to toggle the overlay.");
     }
 
     private void Update()
     {
+        if (!_preloadRequested && Time.unscaledTime > 1f)
+        {
+            _preloadRequested = true;
+            _overlay.Preload();
+        }
+
         if (_toggleOverlayKey.Value.IsDown())
         {
             _hiddenByHotkey = !_hiddenByHotkey;
         }
 
-        if (!_enabled.Value || _hiddenByHotkey)
-        {
-            _currentSpot = null;
-            return;
-        }
+        _overlay.Tick(Time.unscaledDeltaTime);
 
         if (Time.unscaledTime < _nextScanTime)
         {
@@ -89,18 +92,27 @@ public partial class AreaFishingReminderPlugin : BaseUnityPlugin
         }
 
         _nextScanTime = Time.unscaledTime + 0.25f;
-        _currentSpot = _scanner.Scan(_currentSpot, _proximityDistance.Value);
+        FishingSpotInfo? nextSpot = _scanner.Scan(_currentSpot, _proximityDistance.Value);
+        if (nextSpot != null)
+        {
+            _overlay.Acquire(nextSpot);
+        }
+        else if (_currentSpot != null)
+        {
+            _overlay.Release();
+        }
+
+        _currentSpot = nextSpot;
     }
 
     private void OnGUI()
     {
-        if (!_enabled.Value || _hiddenByHotkey || _currentSpot == null)
+        if (!_enabled.Value || _hiddenByHotkey || !_overlay.IsActive)
         {
             return;
         }
 
         _overlay.Draw(
-            _currentSpot,
             _fontSize.Value,
             _opacity.Value,
             _showLureRequirement.Value);

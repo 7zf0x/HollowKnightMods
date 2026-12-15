@@ -8,11 +8,12 @@ namespace AreaFishingReminder;
 
 internal sealed class FishEntry
 {
-    public FishEntry(string displayName, Reelbug.LureTypes lureType, bool collected)
+    public FishEntry(string displayName, Reelbug.LureTypes lureType, bool collected, Sprite? icon)
     {
         DisplayName = displayName;
         LureType = lureType;
         Collected = collected;
+        Icon = icon;
     }
 
     public string DisplayName { get; }
@@ -20,6 +21,8 @@ internal sealed class FishEntry
     public Reelbug.LureTypes LureType { get; }
 
     public bool Collected { get; }
+
+    public Sprite? Icon { get; }
 }
 
 internal sealed class FishingSpotInfo
@@ -219,7 +222,25 @@ internal sealed class FishingSpotScanner
             AddGroupFish(fallbackGroup, fish, seenReelbugs);
         }
 
+        SortFishByDisplayNameLength(fish);
         return fish;
+    }
+
+    private static void SortFishByDisplayNameLength(List<FishEntry> fish)
+    {
+        for (int i = 1; i < fish.Count; i++)
+        {
+            FishEntry current = fish[i];
+            int currentLength = current.DisplayName.Length;
+            int insertIndex = i;
+            while (insertIndex > 0 && fish[insertIndex - 1].DisplayName.Length > currentLength)
+            {
+                fish[insertIndex] = fish[insertIndex - 1];
+                insertIndex--;
+            }
+
+            fish[insertIndex] = current;
+        }
     }
 
     private static void AddGroupFish(
@@ -266,7 +287,11 @@ internal sealed class FishingSpotScanner
             }
 
             bool collected = collectible.IsListedInCollection() || collectible.CollectedAmount > 0;
-            destination.Add(new FishEntry(displayName.Trim(), reelbug.GetRequiredLureType(), collected));
+            destination.Add(new FishEntry(
+                displayName.Trim(),
+                reelbug.GetRequiredLureType(),
+                collected,
+                collectible.GetCollectionIcon()));
         }
     }
 }
