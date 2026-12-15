@@ -1,0 +1,23 @@
+# .NET / C#
+bin/
+obj/
+*.user
+*.suo
+*.cache
+*.log
+
+# IDE
+.vs/
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+
+# Mod development
+SilksongPath.props
+thunderstore/temp/
+thunderstore/dist/
+
+# OS
+.DS_Store
+Thumbs.db
