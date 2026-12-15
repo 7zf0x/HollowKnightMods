@@ -25,7 +25,7 @@ D:\GameDev\HollowKnightMods
 - **JetBrains Rider 2026.1.3**，实际可执行文件位于 `D:\Software\JetBrains Rider 2025.1.4\bin\rider64.exe`（目录名保留了旧版本名称）
 - 游戏安装目录：`D:\Software\Steam\steamapps\common\Hollow Knight Silksong`
 - **BepInExPack-Silksong 1.0.3**，内置 BepInEx 5.4.23.4，已安装到游戏根目录
-- BepInEx 控制台日志已开启，配置位于 `BepInEx\config\BepInEx.cfg`
+- BepInEx 控制台窗口默认关闭，避免启动时抢占游戏焦点；日志写入 `BepInEx\LogOutput.log`
 - **Silksong.Modding.Templates 2.8.0** 已安装，可用短名称：`silksongplugin`、`silksongpath`
 - 已通过临时工程的端到端验证：依赖还原、插件编译和 Thunderstore 打包均为 0 个警告、0 个错误
 

@@ -18,6 +18,9 @@ SilksongPath.props
 thunderstore/temp/
 thunderstore/dist/
 
+# Local backups
+backups/
+
 # OS
 .DS_Store
 Thumbs.db
