@@ -1,11 +1,11 @@
-﻿[config]
+[config]
 schemaVersion = "0.0.1"
 
 [package]
 # The name of the team you are publishing as
 namespace = "7zf0x"
-# max 250 characters
-description = "Compact in-game-style fishing reminder for Sea of Sorrow fishing spots with opaque fish icons, the game UI font, authentic ESC-menu animations, and animated fish-entry additions/removals with smooth height changes. / 原版钓鱼提醒，使用游戏字体、不透明鱼图标、ESC 菜单动画与鱼种条目增删淡入淡出及高度过渡。"
+# max 256 characters
+description = "Compact in-game-style fishing reminder for Sea of Sorrow. Shows each fishing spot's fish, collection status, and Lava/Lifeblood lure icons with the game's UI style."
 
 # Replace this with a correct repo URL if the default is not accurate
 websiteUrl = "https://github.com/7zf0x/HollowKnightMods/tree/main/AreaFishingReminder"
@@ -21,7 +21,7 @@ silksong_modding-BepInExPack_Silksong = "1.0.3"
 # by other build scripts
 [build]
 icon = "./icon.png"
-readme = "../README.md"
+readme = "./README.md"
 outdir = "./dist"
 
 [[build.copy]]
