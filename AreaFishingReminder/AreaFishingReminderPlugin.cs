@@ -1,17 +1,21 @@
+using System;
 using BepInEx;
 using BepInEx.Configuration;
+using GlobalEnums;
 using UnityEngine;
 
 namespace AreaFishingReminder;
 
-[BepInAutoPlugin(id: "io.github.7zf0x.areafishingreminder")]
+[BepInAutoPlugin(id: "AreaFishingReminder")]
 public partial class AreaFishingReminderPlugin : BaseUnityPlugin
 {
+    private const float InventoryPaneRefreshSeconds = 0.25f;
+
     private ConfigEntry<bool> _enabled = null!;
     private ConfigEntry<float> _proximityDistance = null!;
     private ConfigEntry<int> _fontSize = null!;
     private ConfigEntry<float> _opacity = null!;
-    private ConfigEntry<bool> _showLureRequirement = null!;
+    private ConfigEntry<bool> _showSpecialLureHint = null!;
     private ConfigEntry<KeyboardShortcut> _toggleOverlayKey = null!;
 
     private FishingSpotScanner _scanner = null!;
@@ -20,6 +24,9 @@ public partial class AreaFishingReminderPlugin : BaseUnityPlugin
     private float _nextScanTime;
     private bool _hiddenByHotkey;
     private bool _preloadRequested;
+    private bool _gameMenuOpen;
+    private InventoryPaneBase[] _inventoryPanes = Array.Empty<InventoryPaneBase>();
+    private float _nextInventoryPaneRefreshTime;
 
     private void Awake()
     {
@@ -37,11 +44,11 @@ public partial class AreaFishingReminderPlugin : BaseUnityPlugin
                 "Distance in game units from the edge of a fishable water body at which the overlay appears.",
                 new AcceptableValueRange<float>(1f, 30f)));
 
-        _showLureRequirement = Config.Bind(
+        _showSpecialLureHint = Config.Bind(
             "UI",
             "ShowLureRequirement",
             true,
-            "Show the lure required by each fish: Basic, Lava, or Lifeblood.");
+            "Show original in-game special lure icons after fish names and a titled legend when present.");
 
         _fontSize = Config.Bind(
             "UI",
@@ -84,9 +91,15 @@ public partial class AreaFishingReminderPlugin : BaseUnityPlugin
             _hiddenByHotkey = !_hiddenByHotkey;
         }
 
-        _overlay.Tick(Time.unscaledDeltaTime);
+        _gameMenuOpen = IsGameMenuOpen();
+        if (_gameMenuOpen)
+        {
+            _overlay.Release();
+        }
 
-        if (Time.unscaledTime < _nextScanTime)
+        _overlay.Tick(Time.unscaledDeltaTime, _showSpecialLureHint.Value);
+
+        if (_gameMenuOpen || Time.unscaledTime < _nextScanTime)
         {
             return;
         }
@@ -107,7 +120,7 @@ public partial class AreaFishingReminderPlugin : BaseUnityPlugin
 
     private void OnGUI()
     {
-        if (!_enabled.Value || _hiddenByHotkey || !_overlay.IsActive)
+        if (!_enabled.Value || _hiddenByHotkey || _gameMenuOpen || !_overlay.IsActive)
         {
             return;
         }
@@ -115,7 +128,47 @@ public partial class AreaFishingReminderPlugin : BaseUnityPlugin
         _overlay.Draw(
             _fontSize.Value,
             _opacity.Value,
-            _showLureRequirement.Value);
+            _showSpecialLureHint.Value);
+    }
+
+    private bool IsGameMenuOpen()
+    {
+        UIManager? uiManager = UIManager.instance;
+        if (uiManager != null
+            && (uiManager.uiState == UIState.PAUSED || uiManager.uiState == UIState.OPTIONS))
+        {
+            return true;
+        }
+
+        GameManager? gameManager = GameManager.SilentInstance;
+        if (gameManager != null && gameManager.IsGamePaused())
+        {
+            return true;
+        }
+
+        return IsInventoryPaneOpen();
+    }
+
+    private bool IsInventoryPaneOpen()
+    {
+        if (Time.unscaledTime >= _nextInventoryPaneRefreshTime)
+        {
+            _inventoryPanes = UnityEngine.Object.FindObjectsByType<InventoryPaneBase>(
+                FindObjectsInactive.Include,
+                FindObjectsSortMode.None);
+            _nextInventoryPaneRefreshTime = Time.unscaledTime + InventoryPaneRefreshSeconds;
+        }
+
+        for (int i = 0; i < _inventoryPanes.Length; i++)
+        {
+            InventoryPaneBase pane = _inventoryPanes[i];
+            if (pane != null && pane.isActiveAndEnabled && pane.IsPaneActive)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private void OnDestroy()

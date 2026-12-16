@@ -73,11 +73,11 @@ internal sealed class FishingSpotOverlay : IDisposable
     private static readonly Color CollectedIconColor = Color.white;
     private static readonly Color MissingIconColor = Color.white;
     private static readonly Color CollectedCheckColor = new(0.94f, 0.81f, 0.48f);
-    private static readonly Color CollectedTagColor = new(0.72f, 0.65f, 0.48f);
-    private static readonly Color MissingTagColor = new(MissingEntryGray, MissingEntryGray, MissingEntryGray);
+    private static readonly Color SpecialLureHintColor = Color.white;
 
     private readonly GameUiOrnaments _ornaments;
     private readonly GameUiFont _gameFont;
+    private readonly GameUiLureIcons _lureIcons;
 
     private Texture2D? _pixel;
     private Font? _font;
@@ -85,8 +85,9 @@ internal sealed class FishingSpotOverlay : IDisposable
     private GUIStyle? _collectedNameStyle;
     private GUIStyle? _missingNameStyle;
     private GUIStyle? _collectedCheckStyle;
-    private GUIStyle? _collectedTagStyle;
-    private GUIStyle? _missingTagStyle;
+    private GUIStyle? _specialLureHintStyle;
+    private GUIStyle? _specialLureCollectedNameStyle;
+    private GUIStyle? _specialLureMissingNameStyle;
     private GUIStyle? _moreStyle;
 
     private int _fontSize;
@@ -104,18 +105,21 @@ internal sealed class FishingSpotOverlay : IDisposable
     private bool _nearWater;
     private float _visibility;
     private float _ornamentProgress;
+    private float _specialLureTitleProgress;
     private float _drawAlpha = 1f;
 
     public FishingSpotOverlay(ManualLogSource log)
     {
         _ornaments = new GameUiOrnaments(log);
         _gameFont = new GameUiFont(log);
+        _lureIcons = new GameUiLureIcons(log);
     }
 
     public void Preload()
     {
         _ornaments.EnsureLoaded();
         _gameFont.EnsureLoaded();
+        _lureIcons.EnsureLoaded();
     }
 
     public bool IsActive => _spot != null && (_nearWater || _visibility > 0f);
@@ -126,6 +130,7 @@ internal sealed class FishingSpotOverlay : IDisposable
         if (firstSpot)
         {
             _ornamentProgress = 0f;
+            _specialLureTitleProgress = 0f;
         }
 
         UpdateRows(spot, firstSpot);
@@ -144,6 +149,7 @@ internal sealed class FishingSpotOverlay : IDisposable
         _nearWater = false;
         _visibility = 0f;
         _ornamentProgress = 0f;
+        _specialLureTitleProgress = 0f;
         _rows.Clear();
         _departingRows.Clear();
         _rowPhase = RowTransitionPhase.Idle;
@@ -153,7 +159,7 @@ internal sealed class FishingSpotOverlay : IDisposable
         _layoutProgress = 1f;
     }
 
-    public void Tick(float unscaledDeltaTime)
+    public void Tick(float unscaledDeltaTime, bool showSpecialLureHint)
     {
         if (_nearWater)
         {
@@ -181,6 +187,14 @@ internal sealed class FishingSpotOverlay : IDisposable
                 0f,
                 unscaledDeltaTime / OrnamentTransitionSeconds);
         }
+
+        bool showSpecialLureTitle = showSpecialLureHint
+            && _spot != null
+            && HasSpecialLureFish(_spot.Fish);
+        _specialLureTitleProgress = Mathf.MoveTowards(
+            _specialLureTitleProgress,
+            showSpecialLureTitle ? 1f : 0f,
+            unscaledDeltaTime / RowLayoutTransitionSeconds);
 
         float rowStep = unscaledDeltaTime * MenuFadeSpeed;
         for (int i = 0; i < _rows.Count; i++)
@@ -234,6 +248,7 @@ internal sealed class FishingSpotOverlay : IDisposable
         {
             _spot = null;
             _ornamentProgress = 0f;
+            _specialLureTitleProgress = 0f;
             _rows.Clear();
             _departingRows.Clear();
             _rowPhase = RowTransitionPhase.Idle;
@@ -415,7 +430,7 @@ internal sealed class FishingSpotOverlay : IDisposable
     public void Draw(
         int configuredFontSize,
         float opacity,
-        bool showLureRequirement)
+        bool showSpecialLureHint)
     {
         if (!IsActive || _spot == null)
         {
@@ -424,6 +439,14 @@ internal sealed class FishingSpotOverlay : IDisposable
 
         FishingSpotInfo spot = _spot;
         bool chinese = IsChinese();
+        bool hasLavaLure = false;
+        bool hasLifebloodLure = false;
+        FindSpecialLures(spot.Fish, out hasLavaLure, out hasLifebloodLure);
+        bool hasSpecialLureFish = hasLavaLure || hasLifebloodLure;
+        bool lavaLureCollected = hasLavaLure
+            && IsSpecialLureCollected(spot.Fish, Reelbug.LureTypes.Lava);
+        bool lifebloodLureCollected = hasLifebloodLure
+            && IsSpecialLureCollected(spot.Fish, Reelbug.LureTypes.Lifeblood);
         Font? gameFont = _gameFont.GetFont();
         if (!_stylesReady
             || _fontSize != configuredFontSize
@@ -438,14 +461,16 @@ internal sealed class FishingSpotOverlay : IDisposable
             || _collectedNameStyle == null
             || _missingNameStyle == null
             || _collectedCheckStyle == null
-            || _collectedTagStyle == null
-            || _missingTagStyle == null
+            || _specialLureHintStyle == null
+            || _specialLureCollectedNameStyle == null
+            || _specialLureMissingNameStyle == null
             || _moreStyle == null)
         {
             return;
         }
 
         _ornaments.EnsureLoaded();
+        _lureIcons.EnsureLoaded();
 
         float scale = Mathf.Clamp(Screen.height / 1080f, 0.8f, 1.45f);
         float panelWidth = Mathf.Min(Mathf.Round(320f * scale), Screen.width - 96f * scale);
@@ -457,6 +482,9 @@ internal sealed class FishingSpotOverlay : IDisposable
         float paddingX = Mathf.Round(21f * scale);
         float iconSize = Mathf.Round(32f * scale);
         float rowHeight = Mathf.Ceil(Mathf.Max(_collectedNameStyle.fontSize * 1.65f, iconSize + 8f * scale));
+        float specialLureTitleHeight = Mathf.Ceil(
+            Mathf.Max(_specialLureHintStyle.fontSize * 1.35f, 20f * scale));
+        float specialLureTitleGap = Mathf.Round(4f * scale);
         float topWidth = Mathf.Round(panelWidth * 0.90f);
         float topHeight = topWidth * (85f / 426f);
         float bottomWidth = Mathf.Round(panelWidth * 0.74f);
@@ -467,7 +495,11 @@ internal sealed class FishingSpotOverlay : IDisposable
         float fixedHeight = paddingTop + paddingBottom;
 
         float maxPanelHeight = Mathf.Max(180f * scale, Screen.height - 76f * scale);
-        int maxRows = Mathf.FloorToInt((maxPanelHeight - fixedHeight) / rowHeight);
+        float reservedTitleHeight = showSpecialLureHint && hasSpecialLureFish
+            ? specialLureTitleHeight + specialLureTitleGap
+            : 0f;
+        int maxRows = Mathf.FloorToInt(
+            (maxPanelHeight - fixedHeight - reservedTitleHeight) / rowHeight);
         if (maxRows <= 0)
         {
             return;
@@ -475,7 +507,9 @@ internal sealed class FishingSpotOverlay : IDisposable
 
         bool truncated = _rowPhase == RowTransitionPhase.Idle && spot.Fish.Count > maxRows;
         float visibleLayoutRows = Mathf.Min(_layoutRowCount, maxRows);
-        float panelHeight = fixedHeight + visibleLayoutRows * rowHeight;
+        float specialLureTitleSectionHeight =
+            (specialLureTitleHeight + specialLureTitleGap) * _specialLureTitleProgress;
+        float panelHeight = fixedHeight + specialLureTitleSectionHeight + visibleLayoutRows * rowHeight;
         float marginX = Mathf.Round(34f * scale);
         float marginY = Mathf.Round(26f * scale);
         float panelX = Mathf.Round(Screen.width - panelWidth - marginX);
@@ -504,7 +538,27 @@ internal sealed class FishingSpotOverlay : IDisposable
         float currentY = panelY + paddingTop;
         float iconGap = Mathf.Round(9f * scale);
         float checkGap = Mathf.Round(6f * scale);
-        float tagGap = Mathf.Round(7f * scale);
+        float specialLureGap = Mathf.Round(7f * scale);
+
+        if (_specialLureTitleProgress > 0.01f && hasSpecialLureFish)
+        {
+            _drawAlpha = _visibility * Mathf.Clamp01(_specialLureTitleProgress);
+            ApplyTextAlpha(_drawAlpha);
+            DrawSpecialLureTitle(
+                contentX,
+                currentY,
+                contentWidth,
+                specialLureTitleHeight,
+                scale,
+                hasLavaLure,
+                hasLifebloodLure,
+                lavaLureCollected,
+                lifebloodLureCollected);
+            currentY += specialLureTitleSectionHeight;
+        }
+
+        _drawAlpha = _visibility;
+        ApplyTextAlpha(_drawAlpha);
 
         for (int i = 0; i < _departingRows.Count; i++)
         {
@@ -526,8 +580,8 @@ internal sealed class FishingSpotOverlay : IDisposable
                 scale,
                 iconGap,
                 checkGap,
-                tagGap,
-                showLureRequirement);
+                specialLureGap,
+                showSpecialLureHint);
         }
 
         int activeRowLimit = truncated ? maxRows - 1 : maxRows;
@@ -551,8 +605,8 @@ internal sealed class FishingSpotOverlay : IDisposable
                 scale,
                 iconGap,
                 checkGap,
-                tagGap,
-                showLureRequirement);
+                specialLureGap,
+                showSpecialLureHint);
         }
 
         _drawAlpha = _visibility;
@@ -582,21 +636,31 @@ internal sealed class FishingSpotOverlay : IDisposable
         float scale,
         float iconGap,
         float checkGap,
-        float tagGap,
-        bool showLureRequirement)
+        float specialLureGap,
+        bool showSpecialLureHint)
     {
         GUIStyle collectedNameStyle = _collectedNameStyle!;
         GUIStyle missingNameStyle = _missingNameStyle!;
         GUIStyle collectedCheckStyle = _collectedCheckStyle!;
-        GUIStyle collectedTagStyle = _collectedTagStyle!;
-        GUIStyle missingTagStyle = _missingTagStyle!;
-        string tag = showLureRequirement ? FormatLure(fish.LureType) : string.Empty;
-        float tagWidth = 0f;
-        if (tag.Length > 0)
+        GUIStyle specialLureCollectedNameStyle = _specialLureCollectedNameStyle!;
+        GUIStyle specialLureMissingNameStyle = _specialLureMissingNameStyle!;
+        Sprite? specialLureIcon = showSpecialLureHint
+            ? _lureIcons.GetSprite(fish.LureType)
+            : null;
+        string specialLureHint = showSpecialLureHint && specialLureIcon == null
+            ? FormatSpecialLure(fish.LureType)
+            : string.Empty;
+        float specialLureIconSize = Mathf.Round(20f * scale);
+        float specialLureWidth = 0f;
+        if (specialLureIcon != null)
         {
-            tagWidth = Mathf.Min(
-                contentWidth * 0.34f,
-                collectedTagStyle.CalcSize(new GUIContent(tag)).x);
+            specialLureWidth = specialLureIconSize;
+        }
+        else if (specialLureHint.Length > 0)
+        {
+            specialLureWidth = Mathf.Min(
+                contentWidth * 0.42f,
+                specialLureCollectedNameStyle.CalcSize(new GUIContent(specialLureHint)).x);
         }
 
         float checkWidth = 0f;
@@ -605,14 +669,15 @@ internal sealed class FishingSpotOverlay : IDisposable
             checkWidth = collectedCheckStyle.CalcSize(new GUIContent("✓")).x;
         }
 
-        float trailingWidth = tagWidth + checkWidth;
-        if (tagWidth > 0f && checkWidth > 0f)
+        float trailingWidth = 0f;
+        if (specialLureWidth > 0f)
         {
-            trailingWidth += checkGap + tagGap;
+            trailingWidth += specialLureGap + specialLureWidth;
         }
-        else if (tagWidth > 0f)
+
+        if (checkWidth > 0f)
         {
-            trailingWidth += tagGap;
+            trailingWidth += checkGap + checkWidth;
         }
 
         GUIStyle nameStyle = fish.Collected ? collectedNameStyle : missingNameStyle;
@@ -636,20 +701,39 @@ internal sealed class FishingSpotOverlay : IDisposable
         GUI.Label(new Rect(nameX, rowY, nameWidth, rowHeight), displayName, nameStyle);
 
         float cursorX = nameX + nameWidth;
+        if (specialLureWidth > 0f)
+        {
+            cursorX += specialLureGap;
+            if (specialLureIcon != null)
+            {
+                var specialLureRect = new Rect(
+                    cursorX,
+                    rowY + (rowHeight - specialLureIconSize) * 0.5f,
+                    specialLureIconSize,
+                    specialLureIconSize);
+                DrawSprite(
+                    specialLureIcon,
+                    specialLureRect,
+                    true,
+                    false,
+                    false,
+                    CollectedIconColor);
+            }
+            else
+            {
+                GUI.Label(
+                    new Rect(cursorX, rowY, specialLureWidth, rowHeight),
+                    specialLureHint,
+                    fish.Collected ? specialLureCollectedNameStyle : specialLureMissingNameStyle);
+            }
+
+            cursorX += specialLureWidth;
+        }
+
         if (checkWidth > 0f)
         {
             cursorX += checkGap;
             GUI.Label(new Rect(cursorX, rowY, checkWidth, rowHeight), "✓", collectedCheckStyle);
-            cursorX += checkWidth;
-        }
-
-        if (tagWidth > 0f)
-        {
-            cursorX += tagGap;
-            GUI.Label(
-                new Rect(cursorX, rowY, tagWidth, rowHeight),
-                tag,
-                fish.Collected ? collectedTagStyle : missingTagStyle);
         }
     }
 
@@ -967,17 +1051,24 @@ internal sealed class FishingSpotOverlay : IDisposable
             FontStyle.Bold,
             CollectedCheckColor,
             TextAnchor.MiddleCenter);
-        _collectedTagStyle = CreateStyle(
+        int specialLureFontSize = Mathf.Max(10, baseSize - 4);
+        _specialLureHintStyle = CreateStyle(
             styleFont,
-            Mathf.Max(10, baseSize - 4),
+            specialLureFontSize,
             FontStyle.Normal,
-            CollectedTagColor,
+            SpecialLureHintColor,
             TextAnchor.MiddleLeft);
-        _missingTagStyle = CreateStyle(
+        _specialLureCollectedNameStyle = CreateStyle(
             styleFont,
-            Mathf.Max(10, baseSize - 4),
+            specialLureFontSize,
             FontStyle.Normal,
-            MissingTagColor,
+            CollectedNameColor,
+            TextAnchor.MiddleLeft);
+        _specialLureMissingNameStyle = CreateStyle(
+            styleFont,
+            specialLureFontSize,
+            FontStyle.Normal,
+            MissingNameColor,
             TextAnchor.MiddleLeft);
         _moreStyle = CreateStyle(
             styleFont,
@@ -992,8 +1083,9 @@ internal sealed class FishingSpotOverlay : IDisposable
         _collectedNameStyle!.normal.textColor = WithAlpha(CollectedNameColor, alpha);
         _missingNameStyle!.normal.textColor = WithAlpha(MissingNameColor, alpha);
         _collectedCheckStyle!.normal.textColor = WithAlpha(CollectedCheckColor, alpha);
-        _collectedTagStyle!.normal.textColor = WithAlpha(CollectedTagColor, alpha);
-        _missingTagStyle!.normal.textColor = WithAlpha(MissingTagColor, alpha);
+        _specialLureHintStyle!.normal.textColor = WithAlpha(SpecialLureHintColor, alpha);
+        _specialLureCollectedNameStyle!.normal.textColor = WithAlpha(CollectedNameColor, alpha);
+        _specialLureMissingNameStyle!.normal.textColor = WithAlpha(MissingNameColor, alpha);
         _moreStyle!.normal.textColor = WithAlpha(MissingNameColor, alpha);
     }
 
@@ -1046,11 +1138,195 @@ internal sealed class FishingSpotOverlay : IDisposable
         return style;
     }
 
-    private string FormatLure(Reelbug.LureTypes lureType)
+    private void DrawSpecialLureTitle(
+        float x,
+        float y,
+        float width,
+        float height,
+        float scale,
+        bool hasLavaLure,
+        bool hasLifebloodLure,
+        bool lavaLureCollected,
+        bool lifebloodLureCollected)
+    {
+        GUIStyle titleStyle = _specialLureHintStyle!;
+        string title = _chinese ? "特殊鱼饵：" : "Special lures:";
+        string lavaText = hasLavaLure ? FormatSpecialLureName(Reelbug.LureTypes.Lava) : string.Empty;
+        string lifebloodText = hasLifebloodLure
+            ? FormatSpecialLureName(Reelbug.LureTypes.Lifeblood)
+            : string.Empty;
+        Sprite? lavaSprite = hasLavaLure
+            ? _lureIcons.GetSprite(Reelbug.LureTypes.Lava)
+            : null;
+        Sprite? lifebloodSprite = hasLifebloodLure
+            ? _lureIcons.GetSprite(Reelbug.LureTypes.Lifeblood)
+            : null;
+        float iconSize = Mathf.Round(18f * scale);
+        float iconTextGap = Mathf.Round(3f * scale);
+        float labelGap = Mathf.Round(7f * scale);
+        float pairGap = Mathf.Round(10f * scale);
+        float titleWidth = Mathf.Ceil(titleStyle.CalcSize(new GUIContent(title)).x);
+        float lavaTextWidth = hasLavaLure
+            ? Mathf.Ceil(titleStyle.CalcSize(new GUIContent(lavaText)).x)
+            : 0f;
+        float lifebloodTextWidth = hasLifebloodLure
+            ? Mathf.Ceil(titleStyle.CalcSize(new GUIContent(lifebloodText)).x)
+            : 0f;
+        float lavaWidth = hasLavaLure
+            ? (lavaSprite != null ? iconSize + iconTextGap : 0f) + lavaTextWidth
+            : 0f;
+        float lifebloodWidth = hasLifebloodLure
+            ? (lifebloodSprite != null ? iconSize + iconTextGap : 0f) + lifebloodTextWidth
+            : 0f;
+        int pairCount = (hasLavaLure ? 1 : 0) + (hasLifebloodLure ? 1 : 0);
+        float totalWidth = titleWidth;
+        if (pairCount > 0)
+        {
+            totalWidth += labelGap + (pairCount - 1) * pairGap + lavaWidth + lifebloodWidth;
+        }
+
+        float cursorX = x + Mathf.Floor((width - totalWidth) * 0.5f);
+        GUI.Label(new Rect(cursorX, y, titleWidth, height), title, titleStyle);
+        cursorX += titleWidth;
+
+        if (hasLavaLure)
+        {
+            cursorX += labelGap;
+            DrawSpecialLureTitleItem(
+                lavaSprite,
+                lavaText,
+                lavaTextWidth,
+                lavaLureCollected,
+                cursorX,
+                y,
+                height,
+                iconSize,
+                iconTextGap);
+            cursorX += lavaWidth;
+        }
+
+        if (hasLifebloodLure)
+        {
+            cursorX += hasLavaLure ? pairGap : labelGap;
+            DrawSpecialLureTitleItem(
+                lifebloodSprite,
+                lifebloodText,
+                lifebloodTextWidth,
+                lifebloodLureCollected,
+                cursorX,
+                y,
+                height,
+                iconSize,
+                iconTextGap);
+        }
+    }
+
+    private void DrawSpecialLureTitleItem(
+        Sprite? sprite,
+        string text,
+        float textWidth,
+        bool collected,
+        float x,
+        float y,
+        float height,
+        float iconSize,
+        float iconTextGap)
+    {
+        float cursorX = x;
+        if (sprite != null)
+        {
+            var iconRect = new Rect(
+                cursorX,
+                y + (height - iconSize) * 0.5f,
+                iconSize,
+                iconSize);
+            DrawSprite(sprite, iconRect, true, false, false, CollectedIconColor);
+            cursorX += iconSize + iconTextGap;
+        }
+
+        GUIStyle nameStyle = collected
+            ? _specialLureCollectedNameStyle!
+            : _specialLureMissingNameStyle!;
+        GUI.Label(new Rect(cursorX, y, textWidth, height), text, nameStyle);
+    }
+
+    private static bool HasSpecialLureFish(List<FishEntry> fish)
+    {
+        for (int i = 0; i < fish.Count; i++)
+        {
+            if (IsSpecialLureType(fish[i].LureType))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static void FindSpecialLures(
+        List<FishEntry> fish,
+        out bool hasLavaLure,
+        out bool hasLifebloodLure)
+    {
+        hasLavaLure = false;
+        hasLifebloodLure = false;
+        for (int i = 0; i < fish.Count; i++)
+        {
+            Reelbug.LureTypes lureType = fish[i].LureType;
+            if (lureType == Reelbug.LureTypes.Lava)
+            {
+                hasLavaLure = true;
+            }
+            else if (lureType == Reelbug.LureTypes.Lifeblood)
+            {
+                hasLifebloodLure = true;
+            }
+        }
+    }
+
+    private static bool IsSpecialLureType(Reelbug.LureTypes lureType)
+    {
+        return lureType == Reelbug.LureTypes.Lava
+            || lureType == Reelbug.LureTypes.Lifeblood;
+    }
+
+    private static bool IsSpecialLureCollected(
+        List<FishEntry> fish,
+        Reelbug.LureTypes lureType)
+    {
+        bool found = false;
+        for (int i = 0; i < fish.Count; i++)
+        {
+            FishEntry entry = fish[i];
+            if (entry.LureType != lureType)
+            {
+                continue;
+            }
+
+            found = true;
+            if (!entry.Collected)
+            {
+                return false;
+            }
+        }
+
+        return found;
+    }
+
+    private string FormatSpecialLureName(Reelbug.LureTypes lureType)
     {
         return lureType switch
         {
-            Reelbug.LureTypes.Basic => _chinese ? "基础鱼饵" : "Basic lure",
+            Reelbug.LureTypes.Lava => _chinese ? "熔岩" : "Lava",
+            Reelbug.LureTypes.Lifeblood => _chinese ? "生命血" : "Lifeblood",
+            _ => string.Empty
+        };
+    }
+
+    private string FormatSpecialLure(Reelbug.LureTypes lureType)
+    {
+        return lureType switch
+        {
             Reelbug.LureTypes.Lava => _chinese ? "熔岩鱼饵" : "Lava lure",
             Reelbug.LureTypes.Lifeblood => _chinese ? "生命血鱼饵" : "Lifeblood lure",
             _ => string.Empty
@@ -1145,6 +1421,7 @@ internal sealed class FishingSpotOverlay : IDisposable
     {
         _ornaments.Dispose();
         _gameFont.Dispose();
+        _lureIcons.Dispose();
         _styleFont = null;
 
         if (_font != null)

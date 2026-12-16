@@ -92,7 +92,7 @@
     <Message Importance="high" Text="Copying plugin files to $(Destination)" />
     <Copy
       SourceFiles="@(Binaries)"
-      DestinationFolder="$(Destination)/7zf0x-$(AssemblyTitle)/%(Binaries.LocalDir)"
+      DestinationFolder="$(Destination)/$(AssemblyTitle)/%(Binaries.LocalDir)"
       Condition="'$(Destination)' != '' And Exists('$(Destination)')"
     />
   </Target>
